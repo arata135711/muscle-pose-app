@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>筋肉ポージング評価アプリ</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #0d1117;
+            color: #c9d1d9;
+        }
+        .message-box {
+            position: fixed;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 1000;
+            padding: 1rem 2rem;
+            border-radius: 0.5rem;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+            transition: opacity 0.3s ease-in-out;
+            opacity: 0;
+            pointer-events: none;
+        }
+        .message-box.show {
+            opacity: 1;
+            pointer-events: auto;
+        }
+    </style>
+</head>
+<body class="p-4 sm:p-8 flex flex-col items-center min-h-screen">
+
+    <!-- メッセージボックス -->
+    <div id="message-box" class="message-box bg-red-600 text-white"></div>
+
+    <div class="max-w-4xl w-full p-6 bg-gray-800 rounded-2xl shadow-lg border border-gray-700">
+        <!-- アプリタイトルと説明 -->
+        <h1 class="text-3xl font-bold text-center text-white mb-2">ポージング評価 AI (Gemini デモ)</h1>
+        <p class="text-center text-gray-400 mb-6">
+            あなたのポージングをAI（Gemini）が評価し、リアルタイムでフィードバックを提示します。
+        </p>
+
+        <!-- メインコンテンツエリア -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <!-- ユーザーの画像表示エリア -->
+            <div class="col-span-1 md:col-span-1 flex flex-col items-center">
+                <h2 class="text-xl font-semibold mb-2 text-center text-white">あなたのポージング</h2>
+                <div id="user-image-container" class="w-full aspect-square bg-gray-700 rounded-xl flex items-center justify-center overflow-hidden border-2 border-dashed border-gray-600">
+                    <span id="user-image-placeholder" class="text-gray-500 text-center p-4">
+                        画像をアップロードしてください
+                    </span>
+                    <img id="user-image-preview" src="" alt="ユーザーのポージング" class="hidden w-full h-full object-cover">
+                </div>
+            </div>
+
+            <!-- AI評価とフィードバックエリア -->
+            <div class="col-span-1 md:col-span-2">
+                <h2 class="text-xl font-semibold mb-2 text-white">AI分析結果</h2>
+                <div class="bg-gray-700 p-6 rounded-xl space-y-4">
+                    <!-- ロード中の表示 -->
+                    <div id="loading-spinner" class="hidden flex items-center justify-center space-x-2 text-gray-400">
+                        <svg class="animate-spin h-5 w-5 text-gray-400" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                        </svg>
+                        <span class="text-sm">分析中...</span>
+                    </div>
+
+                    <!-- 評価結果とフィードバック -->
+                    <div id="results-container" class="hidden">
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
+                            <!-- 総合評価 -->
+                            <div class="p-4 bg-gray-800 rounded-lg border border-gray-600 text-center">
+                                <p class="text-sm text-gray-400 mb-1">総合スコア</p>
+                                <p id="overall-score" class="text-3xl font-bold text-green-400"></p>
+                            </div>
+                            <!-- 予測ランキング -->
+                            <div class="p-4 bg-gray-800 rounded-lg border border-gray-600 text-center">
+                                <p class="text-sm text-gray-400 mb-1">予測順位</p>
+                                <p id="predicted-rank" class="text-3xl font-bold text-yellow-400"></p>
+                            </div>
+                        </div>
+                        <h3 class="text-lg font-semibold mt-4 mb-2 text-white">AIからのフィードバック</h3>
+                        <ul id="ai-feedback-list" class="space-y-2 text-gray-300"></ul>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- アクションボタンエリア -->
+        <div class="mt-8 flex flex-col sm:flex-row justify-center items-center space-y-4 sm:space-y-0 sm:space-x-4">
+            <label for="file-upload" class="cursor-pointer">
+                <div class="w-full sm:w-auto px-6 py-3 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg shadow-md transition-colors duration-200 text-center">
+                    画像をアップロード
+                </div>
+                <input id="file-upload" type="file" accept="image/*" class="hidden" />
+            </label>
+        </div>
+    </div>
+
+    <script>
+        // DOM要素の取得
+        const fileUpload = document.getElementById('file-upload');
+        const userImagePreview = document.getElementById('user-image-preview');
+        const userImagePlaceholder = document.getElementById('user-image-placeholder');
+        const loadingSpinner = document.getElementById('loading-spinner');
+        const resultsContainer = document.getElementById('results-container');
+        const overallScoreElem = document.getElementById('overall-score');
+        const predictedRankElem = document.getElementById('predicted-rank');
+        const aiFeedbackList = document.getElementById('ai-feedback-list');
+        const messageBox = document.getElementById('message-box');
+        
+        // メッセージボックスを表示する関数
+        function showMessage(message, type = 'error') {
+            messageBox.textContent = message;
+            messageBox.className = `message-box show ${type === 'error' ? 'bg-red-600' : 'bg-green-600'}`;
+            setTimeout(() => {
+                messageBox.className = 'message-box';
+            }, 3000);
+        }
+
+        // Base64エンコード関数
+        function getBase64Image(file) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = () => resolve(reader.result.split(',')[1]);
+                reader.onerror = error => reject(error);
+                reader.readAsDataURL(file);
+            });
+        }
+        
+        // API呼び出しと指数バックオフ
+        async function fetchWithExponentialBackoff(url, options, maxRetries = 5, retryDelay = 1000) {
+            for (let i = 0; i < maxRetries; i++) {
+                try {
+                    const response = await fetch(url, options);
+                    if (response.status === 429) { // Rate limit exceeded
+                        const delay = retryDelay * Math.pow(2, i);
+                        console.warn(`Rate limit exceeded. Retrying in ${delay}ms...`);
+                        await new Promise(res => setTimeout(res, delay));
+                        continue;
+                    }
+                    return response;
+                } catch (error) {
+                    const isRetryable = error.message.includes('Failed to fetch') || error.message.includes('NetworkError');
+                    if (isRetryable && i < maxRetries - 1) {
+                        const delay = retryDelay * Math.pow(2, i);
+                        console.warn(`Network error. Retrying in ${delay}ms...`);
+                        await new Promise(res => setTimeout(res, delay));
+                        continue;
+                    }
+                    throw error;
+                }
+            }
+            throw new Error('Max retries exceeded.');
+        }
+
+        // Gemini API呼び出し関数
+        async function callGeminiApi(base64Image) {
+            const prompt = `
+            あなたは筋肉のポージングを評価するAIです。
+            以下の画像は、筋肉を評価するためのポージング写真です。
+            この画像を分析し、以下のフォーマットでJSONオブジェクトを返してください。
+
+            {
+                "overallScore": <1-100の総合スコア>,
+                "predictedRank": "<例: 世界ランキング234位>",
+                "feedback": [
+                    "<具体的な改善点1>",
+                    "<具体的な改善点2>",
+                    "<具体的な改善点3>"
+                ]
+            }
+
+            評価の際は、以下の点を考慮してください。
+            - 筋肉のカット（筋繊維の深さ）
+            - 筋肉のセパレーション（各筋肉の分離度）
+            - ポージングの正確性（見本となるポーズとの一致度）
+            - 筋肉のバランス（上半身と下半身、左右のバランス）
+            - 筋肉の量（全体的な大きさ）
+
+            返答はJSON形式のみで、余計な文章や説明は含めないでください。
+            `
+            const apiKey = "";
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=${apiKey}`;
+
+            const payload = {
+                contents: [{
+                    parts: [
+                        { text: prompt },
+                        {
+                            inlineData: {
+                                mimeType: "image/jpeg",
+                                data: base64Image
+                            }
+                        }
+                    ]
+                }],
+                generationConfig: {
+                    responseMimeType: "application/json",
+                    responseSchema: {
+                        "type": "OBJECT",
+                        "properties": {
+                            "overallScore": { "type": "NUMBER" },
+                            "predictedRank": { "type": "STRING" },
+                            "feedback": {
+                                "type": "ARRAY",
+                                "items": { "type": "STRING" }
+                            }
+                        }
+                    }
+                }
+            };
+            
+            try {
+                const response = await fetchWithExponentialBackoff(apiUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                
+                const result = await response.json();
+                
+                // レスポンスの確認と解析
+                if (result.candidates && result.candidates.length > 0 && result.candidates[0].content && result.candidates[0].content.parts && result.candidates[0].content.parts.length > 0) {
+                    const jsonString = result.candidates[0].content.parts[0].text;
+                    const parsedData = JSON.parse(jsonString);
+                    return parsedData;
+                } else {
+                    console.error('API response is not in the expected format:', result);
+                    throw new Error('APIからの応答が不正です。');
+                }
+            } catch (error) {
+                console.error('API呼び出しエラー:', error);
+                throw new Error('AI評価の取得中にエラーが発生しました。');
+            }
+        }
+
+        // ファイル選択時のイベントハンドラ
+        fileUpload.addEventListener('change', async (event) => {
+            const file = event.target.files[0];
+            if (!file) {
+                return;
+            }
+
+            // UIをリセットしてロード中を表示
+            resultsContainer.classList.add('hidden');
+            loadingSpinner.classList.remove('hidden');
+
+            try {
+                // 画像をプレビュー表示
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    userImagePreview.src = e.target.result;
+                    userImagePreview.classList.remove('hidden');
+                    userImagePlaceholder.classList.add('hidden');
+                };
+                reader.readAsDataURL(file);
+
+                const base64Image = await getBase64Image(file);
+                
+                // AI評価の取得
+                const evaluation = await callGeminiApi(base64Image);
+
+                // UIに結果を表示
+                overallScoreElem.textContent = evaluation.overallScore;
+                predictedRankElem.textContent = evaluation.predictedRank;
+                aiFeedbackList.innerHTML = '';
+                evaluation.feedback.forEach(item => {
+                    const li = document.createElement('li');
+                    li.textContent = `・${item}`;
+                    aiFeedbackList.appendChild(li);
+                });
+                
+                // 成功メッセージを表示
+                showMessage('AI評価が完了しました！', 'success');
+
+            } catch (error) {
+                console.error('処理エラー:', error);
+                showMessage(error.message);
+
+            } finally {
+                // ロード中表示を非表示に
+                loadingSpinner.classList.add('hidden');
+                resultsContainer.classList.remove('hidden');
+            }
+        });
+
+        // ページロード時の初期設定
+        window.addEventListener('load', () => {
+            // 特に初期処理なし
+        });
+    </script>
+</body>
+</html>
